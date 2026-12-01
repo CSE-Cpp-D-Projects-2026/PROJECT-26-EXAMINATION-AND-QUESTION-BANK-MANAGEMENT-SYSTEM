@@ -42,7 +42,7 @@ struct qblueprint{
 
 
 
-//-------------------Structure of Subject---------------------------------------
+//-------------------Structure of Subject---------------------------------------d
 struct subject_structure{
     int sub_code, sem;
     string sub_title, s_co, s_unit;
@@ -130,6 +130,10 @@ class Blueprint{
                 cout<<string(2,'\n');
             }
         }    
+
+        vector<qblueprint> getBlueprints(){
+            return bluep;
+        }
             
 };
 
@@ -228,7 +232,7 @@ class ExamSchedule{
             }
 
             cout<<"\n================ EXAM TIMETABLE REPORT ================\n";
-            for(size_t i = 0; i < schedules.size(); i++){
+            for(int i = 0; i < schedules.size(); i++){
                 const auto &es = schedules[i];
                 cout<<(i + 1)<<". Exam ID: "<<es.exam_id<<" | Subject: "<<es.sub_code<<" | Date: "<<es.exam_date<<" | Time: "<<es.exam_time<<" | Venue: "<<es.venue<<" | Paper: "<<es.paper_ref<<endl;
             }
@@ -451,13 +455,140 @@ class qEdit : public Question_bank{
         cout<<"======================================================\n";
     }
 
-
-
-
-
-
+    vector<Question> getQuestions(){
+        return Qrec;
+    }
 
 };
+
+//-----------------Qp Generation-----------------
+void generateQuestionPaper(vector<Question> qList, vector<qblueprint> bpList){
+    if(bpList.empty()){
+        cout<<"\nNo blueprints available! Please create a blueprint first.\n";
+        return;
+    }
+    if(qList.empty()){
+        cout<<"\nQuestion bank is empty! Please add questions first.\n";
+        return;
+    }
+
+    cout<<"\nAvailable Blueprints:\n";
+    for(size_t i = 0; i < bpList.size(); i++){
+        cout<<(i + 1)<<". Total Marks: "<<bpList[i].tot_mark
+            <<" | Duration: "<<bpList[i].dur
+            <<" | Difficulty: "<<bpList[i].diff<<endl;
+    }
+
+    int bpChoice;
+    cout<<"Select Blueprint number: ";
+    cin>>bpChoice;
+
+    if(bpChoice < 1 || bpChoice > (int)bpList.size()){
+        cout<<"\nInvalid blueprint selection!\n";
+        return;
+    }
+
+    qblueprint selectedBP = bpList[bpChoice - 1];
+    vector<Question> selectedQuestions;
+    vector<string> usedIds;
+    int currentMarks = 0;
+
+    
+    for(size_t i = 0; i < qList.size(); i++){           // Select questions matching difficulty (without duplicates)
+        if(qList[i].active && qList[i].qDiff == selectedBP.diff){
+            if(currentMarks + qList[i].qmark <= selectedBP.tot_mark){
+                if(find(usedIds.begin(), usedIds.end(), qList[i].qid) == usedIds.end()){
+                    selectedQuestions.push_back(qList[i]);
+                    usedIds.push_back(qList[i].qid);
+                    currentMarks += qList[i].qmark;
+                }
+            }
+        }
+        if(currentMarks == selectedBP.tot_mark) break;
+    }
+
+    
+    if(currentMarks < selectedBP.tot_mark){                  // Fill remaining marks with any other q if needed
+        for(size_t i = 0; i < qList.size(); i++){
+            if(qList[i].active && currentMarks + qList[i].qmark <= selectedBP.tot_mark){
+                if(find(usedIds.begin(), usedIds.end(), qList[i].qid) == usedIds.end()){
+                    selectedQuestions.push_back(qList[i]);
+                    usedIds.push_back(qList[i].qid);
+                    currentMarks += qList[i].qmark;
+                }
+            }
+            if(currentMarks == selectedBP.tot_mark) break;
+        }
+    }
+
+    if(selectedQuestions.empty()){
+        cout<<"\nCould not select any matching active questions!\n";
+        return;
+    }
+
+    
+    char revChoice;  //Preview and review
+    do{
+        cout<<"\n================ GENERATED QUESTION PAPER PREVIEW ================\n";
+        cout<<"Target Marks: "<<selectedBP.tot_mark<<" | Current Marks: "<<currentMarks<<" | Duration: "<<selectedBP.dur<<" mins\n";
+        for(size_t i = 0; i < selectedQuestions.size(); i++){
+            cout<<(i + 1)<<". ["<<selectedQuestions[i].qid<<"] "<<selectedQuestions[i].qtext
+                <<" ("<<selectedQuestions[i].qmark<<" Marks | Unit "<<selectedQuestions[i].qunit
+                <<" | "<<selectedQuestions[i].qDiff<<")\n";
+        }
+        cout<<"==================================================================\n";
+
+        cout<<"Do you want to replace any question? (y/n): ";
+        cin>>revChoice;
+
+        if(revChoice == 'y' || revChoice == 'Y'){
+            int qNum;
+            cout<<"Enter question number to replace (1 to "<<selectedQuestions.size()<<"): ";
+            cin>>qNum;
+            if(qNum >= 1 && qNum <= (int)selectedQuestions.size()){
+                string newId;
+                cout<<"Enter replacement Question ID from Question Bank: ";
+                cin>>newId;
+
+                if(find(usedIds.begin(), usedIds.end(), newId) != usedIds.end()){
+                    cout<<"\nError: Question already exists in this paper (Duplicate prevented)!\n";
+                } else {
+                    bool found = false;
+                    for(size_t j = 0; j < qList.size(); j++){
+                        if(qList[j].qid == newId && qList[j].active){
+                            currentMarks = currentMarks - selectedQuestions[qNum - 1].qmark + qList[j].qmark;
+                            usedIds[qNum - 1] = qList[j].qid;
+                            selectedQuestions[qNum - 1] = qList[j];
+                            found = true;
+                            cout<<"\nQuestion replaced successfully!\n";
+                            break;
+                        }
+                    }
+                    if(!found){
+                        cout<<"\nReplacement Question ID not found or is inactive!\n";
+                    }
+                }
+            } else {
+                cout<<"\nInvalid question number!\n";
+            }
+        }
+    }while(revChoice == 'y' || revChoice == 'Y');
+
+    
+    string paperVersion;      //save paper
+    cout<<"Enter Paper Reference / Version Name to save (e.g., QP_V1): ";
+    cin>>paperVersion;
+
+    ofstream qpFile("Generated_Papers.txt", ios::app);
+    qpFile<<"Paper Version: "<<paperVersion<<" | Total Marks: "<<currentMarks<<"/"<<selectedBP.tot_mark<<" | Duration: "<<selectedBP.dur<<endl;
+    for(size_t i = 0; i < selectedQuestions.size(); i++){
+        qpFile<<(i + 1)<<"|"<<selectedQuestions[i].qid<<"|"<<selectedQuestions[i].qtext<<"|"<<selectedQuestions[i].qmark<<"|"<<selectedQuestions[i].qunit<<endl;
+    }
+    qpFile<<"--------------------------------------------------\n";
+    qpFile.close();
+
+    cout<<"\nQuestion Paper ("<<paperVersion<<") finalized and saved to Generated_Papers.txt!\n";
+}
 
 
 
@@ -489,6 +620,7 @@ int main(){
         cout<<"10. Display Exam Schedules\n";
         cout<<"11. Question Bank & Coverage Report\n";
         cout<<"12. Exam Timetable Report\n";
+        cout<<"13. Generate Question Paper\n";
         cout<<"0. Exit\n";
         cout<<"Enter your choice: ";
         cin>>choice;
@@ -506,6 +638,7 @@ int main(){
             case 10: sched.displaySchedules(); break;
             case 11: qbank.Report(); break;
             case 12: sched.timetableReport(); break;
+            case 13: generateQuestionPaper(qbank.getQuestions(), bp.getBlueprints()); break;
             case 0: cout<<"Exiting...\n"; break;
             default: cout<<"Invalid choice! Please try again.\n"; break;
         }
