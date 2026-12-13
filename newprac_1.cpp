@@ -35,8 +35,6 @@ inline double get_pct(int p, int tot);
 string clean_str(const string &s);
 bool chk_date(const string &d);
 bool is_pos_num(const string &s);
-void wr_str(ofstream &out, const string &s);
-string rd_str(ifstream &in);
 void openOut(ofstream &out, const string &fn);
 void openIn(ifstream &in, const string &fn);
 
@@ -62,7 +60,6 @@ bool f_diff(const Question &q, const string &v);
 bool f_unit(const Question &q, const string &v);
 bool f_sub(const Question &q, const string &v);
 bool f_type(const Question &q, const string &v);
-bool f_cog(const Question &q, const string &v);
 bool f_stat(const Question &q, const string &v);
 
 //================================================ friend function {for exception report}===============================================
@@ -102,8 +99,6 @@ class valBox<string>{
 class MgmtBase{
     public:
     virtual void showInfo() const = 0;
-    virtual void saveBin(const string &fn) const = 0;
-    virtual void loadBin(const string &fn) = 0;
     virtual ~MgmtBase() {}
 };
 
@@ -118,7 +113,6 @@ struct Question{
     string qDiff;
     int qunit = 0;
     string qOut;
-    string cog_lvl;
     string qRef;
     bool active = true;
     int used_cnt = 0;
@@ -134,7 +128,7 @@ struct Question{
     friend ostream& operator<<(ostream &os, const Question &q){
         os << "[" << q.qid << "] Sub:" << q.sub_code << " | " << q.qtext
            << " (" << q.qtype << ", " << q.qmark << "m, " << q.qDiff
-           << ", Unit " << q.qunit << ", " << q.qOut << ", " << q.cog_lvl
+           << ", Unit " << q.qunit << ", " << q.qOut
            << ", " << (q.active ? "Active" : "Inactive") << ", Used:" << q.used_cnt << ")";
         return os;
     }
@@ -231,7 +225,7 @@ string clean_str(const string &s){
 }
 
 bool chk_date(const string &d){
-    // format YYYY-MM-DD
+    // =================> date format to display in quesp YYYY-MM-DD-----------------------------------
     if(d.size() != 10 || d[4] != '-' || d[7] != '-') return false;
     for(int i=0;i<10;i++){
         if(i==4 || i==7) continue;
@@ -253,23 +247,7 @@ bool is_pos_num(const string &s){
     return stoi(t) > 0;
 }
 
-void wr_str(ofstream &out, const string &s){
-    size_t ln = s.size();
-    out.write(reinterpret_cast<const char*>(&ln), sizeof(ln));
-    if(ln > 0) out.write(s.data(), ln);
-}
 
-string rd_str(ifstream &in){
-    size_t ln = 0;
-    in.read(reinterpret_cast<char*>(&ln), sizeof(ln));
-    if(!in || ln > 100000) throw runtime_error("Binary file string read failed!");
-    string s(ln, '\0');
-    if(ln > 0){
-        in.read(&s[0], ln);
-        if(!in) throw runtime_error("Binary file data incomplete!");
-    }
-    return s;
-}
 
 void openOut(ofstream &out, const string &fn){
     out.open(fn);
@@ -354,25 +332,46 @@ bool pick_exact_rec(const vector<Question> &pool, int idx, int need, vector<Ques
     return pick_exact_rec(pool, idx + 1, need, res);
 }
 
-bool by_id(const Question &x, const Question &y){ return x.qid < y.qid; }
-bool by_marks(const Question &x, const Question &y){ return x.qmark > y.qmark; }
-bool by_unit(const Question &x, const Question &y){ return x.qunit < y.qunit; }
-bool by_diff(const Question &x, const Question &y){ return x.qDiff < y.qDiff; }
+bool by_id(const Question &x, const Question &y){ 
+    return x.qid < y.qid; 
+}
+bool by_marks(const Question &x, const Question &y){ 
+    return x.qmark > y.qmark; 
+}
+bool by_unit(const Question &x, const Question &y){ 
+    return x.qunit < y.qunit; 
+}
+bool by_diff(const Question &x, const Question &y){ 
+    return x.qDiff < y.qDiff; 
+}
 
-bool f_diff(const Question &q, const string &v){ return q.qDiff == v; }
-bool f_unit(const Question &q, const string &v){ return is_pos_num(v) && q.qunit == stoi(v); }
-bool f_sub(const Question &q, const string &v){ return is_pos_num(v) && q.sub_code == stoi(v); }
-bool f_type(const Question &q, const string &v){ return q.qtype == v; }
-bool f_cog(const Question &q, const string &v){ return q.cog_lvl == v; }
+bool f_diff(const Question &q, const string &v){ 
+    return q.qDiff == v; 
+}
+bool f_unit(const Question &q, const string &v){ 
+    return is_pos_num(v) && q.qunit == stoi(v); 
+}
+bool f_sub(const Question &q, const string &v){ 
+    return is_pos_num(v) && q.sub_code == stoi(v); 
+}
+bool f_type(const Question &q, const string &v){ 
+    return q.qtype == v; 
+}
 bool f_stat(const Question &q, const string &v){
     if(v == "Active" || v == "active" || v == "1") return q.active;
     if(v == "Inactive" || v == "inactive" || v == "0") return !q.active;
     return false;
 }
 
-string bp_key(const qblueprint &b){ return b.bp_id; }
-string ex_key(const exam_schedule &e){ return e.exam_id; }
-string pap_key(const gen_paper &p){ return p.p_ver; }
+string bp_key(const qblueprint &b){ 
+    return b.bp_id; 
+}
+string ex_key(const exam_schedule &e){ 
+    return e.exam_id; 
+}
+string pap_key(const gen_paper &p){ 
+    return p.p_ver; 
+}
 
 
 //-------------------------------Subject Class------------------------------------------------
@@ -455,40 +454,7 @@ class Subject : public MgmtBase{
             subfile.close();
         }
 
-        void saveBin(const string &fn) const override {
-            ofstream out(fn, ios::binary);
-            if(!out.is_open()) throw runtime_error("Cant open binary file: " + fn);
-            size_t n = sub.size();
-            out.write(reinterpret_cast<const char*>(&n), sizeof(n));
-            for(const auto &s : sub){
-                out.write(reinterpret_cast<const char*>(&s.sub_code), sizeof(s.sub_code));
-                out.write(reinterpret_cast<const char*>(&s.sem), sizeof(s.sem));
-                wr_str(out, s.sub_title);
-                wr_str(out, s.s_unit);
-                wr_str(out, s.s_co);
-            }
-            out.close();
-        }
 
-        void loadBin(const string &fn) override {
-            ifstream in(fn, ios::binary);
-            if(!in.is_open()) throw runtime_error("Cant open binary file: " + fn);
-            size_t n = 0;
-            in.read(reinterpret_cast<char*>(&n), sizeof(n));
-            if(!in) throw runtime_error("Binary subject count read error!");
-            vector<subject_structure> tmp;
-            for(size_t i=0;i<n;i++){
-                subject_structure s;
-                in.read(reinterpret_cast<char*>(&s.sub_code), sizeof(s.sub_code));
-                in.read(reinterpret_cast<char*>(&s.sem), sizeof(s.sem));
-                s.sub_title = rd_str(in);
-                s.s_unit = rd_str(in);
-                s.s_co = rd_str(in);
-                tmp.push_back(s);
-            }
-            in.close();
-            sub = tmp;
-        }
 
         void showInfo() const override {
             if(sub.empty()){
@@ -503,50 +469,30 @@ class Subject : public MgmtBase{
             }
         }
 
-        void findSub() const {
-            if(sub.empty()){
-                cout<<"\nNo subjects to search!\n";
-                return;
-            }
-            int code;
-            cout<<"Enter Subject Code to search: ";
-            getNum(code, "Subject Code", 1, 999999);
-            const subject_structure *p = getSubPtr(code);
-            if(!p){
-                cout<<"\nSubject not found!\n";
-                return;
-            }
-            cout<<"\nSubject Found!\n";
-            cout<<"Code: "<<p->sub_code<<" | Title: "<<p->sub_title
-                <<" | Sem: "<<p->sem<<" | Units: "<<p->s_unit
-                <<" | Outcomes: "<<p->s_co<<endl;
-        }
-
         void addSubject(){
             try{
                 subject_structure s;
-                cout<<"Enter the Subject Code: ";
+                cout<<"Enter Subject Code [whole number, e.g. 101]: ";
                 getNum(s.sub_code, "Subject Code", 1, 999999);
                 if(hasSub(s.sub_code)){
                     throw invalid_argument("Duplicate Subject Code! Already exists.");
                 }
-                cout<<"Enter the Subject Title: ";
+                cout<<"Enter Subject Title [text, e.g. Object Oriented Programming]: ";
                 cin.ignore(1000,'\n');
                 getLine(s.sub_title, "Subject Title");
-                cout<<"Enter the Semester: ";
+                cout<<"Enter Semester [number 1-12, e.g. 2]: ";
                 getNum(s.sem, "Semester", 1, 12);
-                cout<<"Enter the number of Units: ";
+                cout<<"Enter Number of Units [number 1-10, e.g. 5]: ";
                 cin.ignore(1000,'\n');
                 getLine(s.s_unit, "Number of Units");
                 if(is_pos_num(s.s_unit) && stoi(s.s_unit) > max_u){
                     throw out_of_range("Units cannot be more than " + to_string(max_u) + "!");
                 }
-                cout<<"Enter the Course Outcomes (like CO1,CO2): ";
+                cout<<"Enter Course Outcomes [comma-separated, e.g. CO1,CO2,CO3]: ";
                 getLine(s.s_co, "Course Outcomes");
                 this->sub.push_back(s);
                 sub_ops++;
                 saveTxt();
-                saveBin("Subject.dat");
                 cout<<"Subject added Successfully!\n";
             }catch(const exception &e){
                 cout<<"\nError: "<<e.what()<<endl;
@@ -635,85 +581,32 @@ class Blueprint : public MgmtBase{
             bluepfile.close();
         }
 
-        void saveBin(const string &fn) const override {
-            ofstream out(fn, ios::binary);
-            if(!out.is_open()) throw runtime_error("Cant open binary file: " + fn);
-            size_t n = bluep.size();
-            out.write(reinterpret_cast<const char*>(&n), sizeof(n));
-            for(const auto &bp : bluep){
-                wr_str(out, bp.bp_id);
-                out.write(reinterpret_cast<const char*>(&bp.sub_code), sizeof(bp.sub_code));
-                out.write(reinterpret_cast<const char*>(&bp.tot_mark), sizeof(bp.tot_mark));
-                out.write(reinterpret_cast<const char*>(&bp.dur), sizeof(bp.dur));
-                wr_str(out, bp.u_cov);
-                wr_str(out, bp.diff);
-                size_t sn = bp.sec.size();
-                out.write(reinterpret_cast<const char*>(&sn), sizeof(sn));
-                for(const auto &s : bp.sec){
-                    out.write(reinterpret_cast<const char*>(&s.sec_id), sizeof(s.sec_id));
-                    wr_str(out, s.sec_name);
-                    out.write(reinterpret_cast<const char*>(&s.sec_mark), sizeof(s.sec_mark));
-                    out.write(reinterpret_cast<const char*>(&s.q_cnt), sizeof(s.q_cnt));
-                }
-            }
-            out.close();
-        }
 
-        void loadBin(const string &fn) override {
-            ifstream in(fn, ios::binary);
-            if(!in.is_open()) throw runtime_error("Cant open binary file: " + fn);
-            size_t n = 0;
-            in.read(reinterpret_cast<char*>(&n), sizeof(n));
-            if(!in) throw runtime_error("Binary blueprint count read error!");
-            vector<qblueprint> tmp;
-            for(size_t i=0;i<n;i++){
-                qblueprint bp;
-                bp.bp_id = rd_str(in);
-                in.read(reinterpret_cast<char*>(&bp.sub_code), sizeof(bp.sub_code));
-                in.read(reinterpret_cast<char*>(&bp.tot_mark), sizeof(bp.tot_mark));
-                in.read(reinterpret_cast<char*>(&bp.dur), sizeof(bp.dur));
-                bp.u_cov = rd_str(in);
-                bp.diff = rd_str(in);
-                size_t sn = 0;
-                in.read(reinterpret_cast<char*>(&sn), sizeof(sn));
-                for(size_t j=0;j<sn;j++){
-                    section_structure s;
-                    in.read(reinterpret_cast<char*>(&s.sec_id), sizeof(s.sec_id));
-                    s.sec_name = rd_str(in);
-                    in.read(reinterpret_cast<char*>(&s.sec_mark), sizeof(s.sec_mark));
-                    in.read(reinterpret_cast<char*>(&s.q_cnt), sizeof(s.q_cnt));
-                    bp.sec.push_back(s);
-                }
-                tmp.push_back(bp);
-            }
-            in.close();
-            bluep = tmp;
-        }
 
     //-----------------create blueprint-----------------
         void createBlueprint(const Subject &sObj){
             try{
                 b = qblueprint();
                 b.sec.clear();
-                cout<<"Enter Blueprint ID: ";
+                cout<<"Enter Blueprint ID [one word, e.g. BP01]: ";
                 getWord(b.bp_id, "Blueprint ID");
                 if(hasBp(b.bp_id)){
                     throw invalid_argument("Duplicate Blueprint ID!");
                 }
-                cout<<"Enter Subject Code: ";
+                cout<<"Enter Subject Code [whole number matching an existing subject, e.g. 101]: ";
                 getNum(b.sub_code, "Subject Code", 1, 999999);
                 if(!sObj.hasSub(b.sub_code)){
                     throw runtime_error("Subject Code not found! Add subject first.");
                 }
-                cout<<"Enter the total marks: ";
+                cout<<"Enter Total Marks [whole number 1-200, e.g. 100]: ";
                 getNum(b.tot_mark, "Total Marks", 1, mx_mark);
-                cout<<"Enter the total duration: ";
+                cout<<"Enter Duration in Minutes [whole number 1-600, e.g. 180]: ";
                 getNum(b.dur, "Duration", 1, 600);
-                cout<<"Enter the unit coverage: ";
+                cout<<"Enter Unit Coverage [text, e.g. Unit 1, Unit 2, Unit 3]: ";
                 cin.ignore(1000,'\n');
                 getLine(b.u_cov, "Unit Coverage");
                 cout<<"Section Structure\n";
-                cout<<"Enter the number of sections: ";
+                cout<<"Enter Number of Sections [whole number 1-20, e.g. 3]: ";
                 int n;
                 getNum(n, "Number of sections", 1, 20);
                 int sec_sum = 0;
@@ -725,12 +618,11 @@ class Blueprint : public MgmtBase{
                 if(sec_sum != b.tot_mark){
                     throw invalid_argument("Section marks sum (" + to_string(sec_sum) + ") does not match Total Marks (" + to_string(b.tot_mark) + ")!");
                 }
-                cout<<"Enter the difficulty level: ";
+                cout<<"Enter Difficulty Level [Easy, Medium, or Hard]: ";
                 cin.ignore(1000,'\n');
                 getLine(b.diff, "Difficulty Level");
                 bluep.push_back(b);
                 saveTxt();
-                saveBin("Blueprint.dat");
                 cout<<"Blueprint details added Successfully!"<<endl;
             }catch(const exception &e){
                 cout<<"\nError: "<<e.what()<<endl;
@@ -740,14 +632,14 @@ class Blueprint : public MgmtBase{
         //------------------create section structure-----------------
         section_structure createSection(){
             section_structure s;
-            cout<<"Enter the section ID: ";
+            cout<<"Enter Section ID [whole number 1-100, e.g. 1]: ";
             getNum(s.sec_id, "Section ID", 1, 100);
-            cout<<"Enter the section name: ";
+            cout<<"Enter Section Name [text, e.g. Part A]: ";
             cin.ignore(1000,'\n');
             getLine(s.sec_name, "Section Name");
-            cout<<"Enter the section marks: ";
+            cout<<"Enter Section Marks [whole number, e.g. 20]: ";
             getNum(s.sec_mark, "Section Marks", 1, mx_mark);
-            cout<<"Enter question count for section: ";
+            cout<<"Enter Question Count [whole number, e.g. 5]: ";
             getNum(s.q_cnt, "Question Count", 1, 100);
             cout<<"Section details added Successfully!"<<endl;
             return s;
@@ -837,60 +729,23 @@ class ExamSchedule : public MgmtBase{
             examsche.close();
         }
 
-        void saveBin(const string &fn) const override {
-            ofstream out(fn, ios::binary);
-            if(!out.is_open()) throw runtime_error("Cant open binary file: " + fn);
-            size_t n = schedules.size();
-            out.write(reinterpret_cast<const char*>(&n), sizeof(n));
-            for(const auto &es : schedules){
-                wr_str(out, es.exam_id);
-                out.write(reinterpret_cast<const char*>(&es.sub_code), sizeof(es.sub_code));
-                wr_str(out, es.paper_ref);
-                wr_str(out, es.exam_date);
-                wr_str(out, es.exam_time);
-                wr_str(out, es.venue);
-                wr_str(out, es.status);
-            }
-            out.close();
-        }
 
-        void loadBin(const string &fn) override {
-            ifstream in(fn, ios::binary);
-            if(!in.is_open()) throw runtime_error("Cant open binary file: " + fn);
-            size_t n = 0;
-            in.read(reinterpret_cast<char*>(&n), sizeof(n));
-            if(!in) throw runtime_error("Binary schedule count read error!");
-            vector<exam_schedule> tmp;
-            for(size_t i=0;i<n;i++){
-                exam_schedule es;
-                es.exam_id = rd_str(in);
-                in.read(reinterpret_cast<char*>(&es.sub_code), sizeof(es.sub_code));
-                es.paper_ref = rd_str(in);
-                es.exam_date = rd_str(in);
-                es.exam_time = rd_str(in);
-                es.venue = rd_str(in);
-                es.status = rd_str(in);
-                tmp.push_back(es);
-            }
-            in.close();
-            schedules = tmp;
-        }
 
         //-----------------add exam schedule-----------------
         void addSchedule(const Subject &sObj, const vector<gen_paper> &paps){
             try{
                 exam_schedule es;
-                cout<<"Enter Exam ID: ";
+                cout<<"Enter Exam ID [one word, e.g. EXAM01]: ";
                 getWord(es.exam_id, "Exam ID");
                 if(hasExam(es.exam_id)){
                     throw invalid_argument("Duplicate Exam ID! Already exists.");
                 }
-                cout<<"Enter Subject Code: ";
+                cout<<"Enter Subject Code [whole number matching an existing subject, e.g. 101]: ";
                 getNum(es.sub_code, "Subject Code", 1, 999999);
                 if(!sObj.hasSub(es.sub_code)){
                     throw runtime_error("Subject Code not found! Add subject first.");
                 }
-                cout<<"Enter Assigned Paper Reference: ";
+                cout<<"Enter Paper Reference [must match a finalized paper, e.g. QP_V1]: ";
                 cin.ignore(1000,'\n');
                 getLine(es.paper_ref, "Paper Reference");
                 int p_idx = getIdx(paps, es.paper_ref, pap_key);
@@ -900,28 +755,19 @@ class ExamSchedule : public MgmtBase{
                 if(paps[p_idx].status != "Finalized"){
                     throw invalid_argument("Draft paper cannot be scheduled! Finalize it first.");
                 }
-                cout<<"Enter Exam Date (YYYY-MM-DD): ";
+                cout<<"Enter Exam Date [YYYY-MM-DD, e.g. 2026-12-20]: ";
                 getLine(es.exam_date, "Exam Date");
                 if(!chk_date(es.exam_date)){
                     throw invalid_argument("Wrong date format! Use YYYY-MM-DD.");
                 }
-                cout<<"Enter Exam Time: ";
+                cout<<"Enter Exam Time [text, e.g. 10:00 AM - 1:00 PM]: ";
                 getLine(es.exam_time, "Exam Time");
-                cout<<"Enter Venue: ";
+                cout<<"Enter Venue [text, e.g. Hall A]: ";
                 getLine(es.venue, "Venue");
 
-                for(const auto &old : schedules){
-                    if(old.status != "Cancelled" && old.exam_date == es.exam_date && old.exam_time == es.exam_time && old.venue == es.venue){
-                        throw invalid_argument("Venue clash at this date and time!");
-                    }
-                    if(old.status != "Cancelled" && old.paper_ref == es.paper_ref){
-                        throw invalid_argument("Paper reference already used in another exam!");
-                    }
-                }
                 es.status = "Scheduled";
                 schedules.push_back(es);
                 saveTxt();
-                saveBin("ExamSchedule.dat");
                 cout<<"\nExam schedule added Successfully!\n";
             }catch(const exception &e){
                 cout<<"\nError: "<<e.what()<<endl;
@@ -936,7 +782,7 @@ class ExamSchedule : public MgmtBase{
             }
             try{
                 string id;
-                cout<<"Enter Exam ID to update: ";
+                cout<<"Enter Exam ID to update [one word, e.g. EXAM01]: ";
                 getWord(id, "Exam ID");
                 int idx = getIdx(schedules, id, ex_key);
                 if(idx == -1){
@@ -944,7 +790,7 @@ class ExamSchedule : public MgmtBase{
                     return;
                 }
                 cout<<"Current Status: "<<schedules[idx].status<<endl;
-                cout<<"1. Mark Completed\n2. Cancel Schedule\nEnter choice: ";
+                cout<<"1. Mark Completed\n2. Cancel Schedule\nEnter Choice [1 or 2]: ";
                 int ch;
                 getNum(ch, "Choice", 1, 2);
                 if(schedules[idx].status == "Cancelled"){
@@ -955,7 +801,6 @@ class ExamSchedule : public MgmtBase{
                 }
                 schedules[idx].status = (ch == 1) ? "Completed" : "Cancelled";
                 saveTxt();
-                saveBin("ExamSchedule.dat");
                 cout<<"\nSchedule updated to "<<schedules[idx].status<<"!\n";
             }catch(const exception &e){
                 cout<<"\nError: "<<e.what()<<endl;
@@ -1046,15 +891,15 @@ class qEdit : public Question_bank{
         ofstream Qp;
         openOut(Qp, "Question_bank.txt");
         for(const auto &ques : Qrec){ //------------------------------For adding all other records into the file(opened in write mode)-----------------------------
-            Qp<<ques.qid<<"|"<<ques.sub_code<<"|"<<ques.qtext<<"|"<<ques.qtype<<"|"<<ques.qmark<<"|"<<ques.qDiff<<"|"<<ques.qunit<<"|"<<ques.qOut<<"|"<<ques.cog_lvl<<"|"<<ques.qRef<<"|"<<ques.active<<"|"<<ques.used_cnt<<endl;
+            Qp<<ques.qid<<"|"<<ques.sub_code<<"|"<<ques.qtext<<"|"<<ques.qtype<<"|"<<ques.qmark<<"|"<<ques.qDiff<<"|"<<ques.qunit<<"|"<<ques.qOut<<"|"<<ques.qRef<<"|"<<ques.active<<"|"<<ques.used_cnt<<endl;
         }
         Qp.close();
     }
 
-    void loadTxt(const string &fn = "Question_bank.txt"){
+    void loadTxt(){
         ifstream Qp;
         try{
-            openIn(Qp, fn);
+            openIn(Qp, "Question_bank.txt");
         }catch(const runtime_error &){
             throw; // rethrow if missing
         }
@@ -1077,10 +922,21 @@ class qEdit : public Question_bank{
                 q.qDiff = cols[5];
                 q.qunit = stoi(cols[6]);
                 q.qOut = cols[7];
-                q.cog_lvl = cols[8];
                 q.qRef = cols[9];
                 q.active = (cols[10] == "1");
                 q.used_cnt = stoi(cols[11]);
+            }else if(cols.size() >= 11){
+                q.qid = cols[0];
+                q.sub_code = stoi(cols[1]);
+                q.qtext = cols[2];
+                q.qtype = cols[3];
+                q.qmark = stoi(cols[4]);
+                q.qDiff = cols[5];
+                q.qunit = stoi(cols[6]);
+                q.qOut = cols[7];
+                q.qRef = cols[8];
+                q.active = (cols[9] == "1");
+                q.used_cnt = stoi(cols[10]);
             }else if(cols.size() >= 9){
                 q.qid = cols[0];
                 q.qtext = cols[1];
@@ -1100,95 +956,43 @@ class qEdit : public Question_bank{
         Qp.close();
     }
 
-    void saveBin(const string &fn) const override {
-        ofstream out(fn, ios::binary);
-        if(!out.is_open()) throw runtime_error("Cant open binary file: " + fn);
-        size_t n = Qrec.size();
-        out.write(reinterpret_cast<const char*>(&n), sizeof(n));
-        for(const auto &q : Qrec){
-            wr_str(out, q.qid);
-            out.write(reinterpret_cast<const char*>(&q.sub_code), sizeof(q.sub_code));
-            wr_str(out, q.qtext);
-            wr_str(out, q.qtype);
-            out.write(reinterpret_cast<const char*>(&q.qmark), sizeof(q.qmark));
-            wr_str(out, q.qDiff);
-            out.write(reinterpret_cast<const char*>(&q.qunit), sizeof(q.qunit));
-            wr_str(out, q.qOut);
-            wr_str(out, q.cog_lvl);
-            wr_str(out, q.qRef);
-            out.write(reinterpret_cast<const char*>(&q.active), sizeof(q.active));
-            out.write(reinterpret_cast<const char*>(&q.used_cnt), sizeof(q.used_cnt));
-        }
-        out.close();
-    }
 
-    void loadBin(const string &fn) override {
-        ifstream in(fn, ios::binary);
-        if(!in.is_open()) throw runtime_error("Cant open binary file: " + fn);
-        size_t n = 0;
-        in.read(reinterpret_cast<char*>(&n), sizeof(n));
-        if(!in) throw runtime_error("Binary question count read error!");
-        vector<Question> tmp;
-        vector<string> tmpIds;
-        for(size_t i=0;i<n;i++){
-            Question q;
-            q.qid = rd_str(in);
-            in.read(reinterpret_cast<char*>(&q.sub_code), sizeof(q.sub_code));
-            q.qtext = rd_str(in);
-            q.qtype = rd_str(in);
-            in.read(reinterpret_cast<char*>(&q.qmark), sizeof(q.qmark));
-            q.qDiff = rd_str(in);
-            in.read(reinterpret_cast<char*>(&q.qunit), sizeof(q.qunit));
-            q.qOut = rd_str(in);
-            q.cog_lvl = rd_str(in);
-            q.qRef = rd_str(in);
-            in.read(reinterpret_cast<char*>(&q.active), sizeof(q.active));
-            in.read(reinterpret_cast<char*>(&q.used_cnt), sizeof(q.used_cnt));
-            tmp.push_back(q);
-            tmpIds.push_back(q.qid);
-        }
-        in.close();
-        Qrec = tmp;
-        Id = tmpIds;
-    }
 
     void Add(const Subject &sObj) override {
         try{
             a = Question();
-            cout<<"Enter question id: ";
+            cout<<"Enter Question ID [one word, e.g. Q101]: ";
             getWord(a.qid, "Question ID");
             if((find(Id.begin(),Id.end(),a.qid))!=Id.end()){
                 throw invalid_argument("Duplicate Question ID!");
             }
-            cout<<"Enter Subject Code: ";
+            cout<<"Enter Subject Code [whole number matching an existing subject, e.g. 101]: ";
             getNum(a.sub_code, "Subject Code", 1, 999999);
             if(!sObj.hasSub(a.sub_code)){
                 throw runtime_error("Subject Code not found! Add subject first.");
             }
-            cout<<"Enter Question Text: ";
+            cout<<"Enter Question Text [full question; spaces allowed, e.g. Explain inheritance in C++]: ";
             cin.ignore(1000,'\n');
             getLine(a.qtext, "Question Text");
-            cout<<"Enter Question Type: ";
+            cout<<"Enter Question Type [e.g. MCQ, Short Answer, Long Answer]: ";
             getLine(a.qtype, "Question Type");
-            cout<<"Enter Mark: ";
+            cout<<"Enter Mark [whole number 1-100, e.g. 10]: ";
             getNum(a.qmark, "Mark", 1, 100);
-            cout<<"Enter Question Difficulty level: ";
+            cout<<"Enter Difficulty [Easy, Medium, or Hard]: ";
             cin.ignore(1000,'\n');
             getLine(a.qDiff, "Difficulty Level");
-            cout<<"Enter Question Unit: ";
+            cout<<"Enter Question Unit [whole number within subject units, e.g. 2]: ";
             getNum(a.qunit, "Question Unit", 1, max_u);
             if(!sObj.chkSubUnit(a.sub_code, a.qunit)){
                 throw out_of_range("Unit exceeds units in Subject!");
             }
-            cout<<"Enter outcome: ";
+            cout<<"Enter Course Outcome [must match subject outcomes, e.g. CO1]: ";
             cin.ignore(1000,'\n');
             getLine(a.qOut, "Outcome");
             if(!sObj.chkSubOut(a.sub_code, a.qOut)){
                 throw invalid_argument("Outcome not found in this Subject!");
             }
-            cout<<"Enter Cognitive Level (Remember/Understand/Apply/Analyze): ";
-            getLine(a.cog_lvl, "Cognitive Level");
-            cout<<"Enter Reference answer: ";
+            cout<<"Enter Reference Answer [text; spaces allowed, e.g. A derived class inherits from a base class]: ";
             getLine(a.qRef, "Reference Answer");
             a.active = true;
             a.used_cnt = 0;
@@ -1199,7 +1003,6 @@ class qEdit : public Question_bank{
             logs.push_back("Added " + a.qid);
             q_added_cnt++;
             saveTxt();
-            saveBin("Question_bank.dat");
             cout<<"\nQuestion Added Successfully!";
         }catch(const exception &e){
             cout<<"\nError: "<<e.what()<<endl;
@@ -1208,40 +1011,37 @@ class qEdit : public Question_bank{
 
     void Edit(const Subject &sObj){
         try{
-            cout<<"Enter question id to edit: ";
+            cout<<"Enter Question ID to edit [one word, e.g. Q101]: ";
             string id;
             getWord(id, "Question ID");
             for(auto &q : Qrec){
                 if(q.qid == id){
                     if(!q.active){
-                        throw invalid_argument("Inactive question cannot be edited! Reactivate first.");
+                        throw invalid_argument("Inactive question cannot be edited!");
                     }
-                    cout<<"Enter new question text: ";
+                    cout<<"Enter New Question Text [full question; spaces allowed, e.g. Explain inheritance in C++]: ";
                     cin.ignore(1000,'\n');
                     getLine(q.qtext, "Question Text");
-                    cout<<"Enter new question type: ";
+                    cout<<"Enter New Question Type [e.g. MCQ, Short Answer, Long Answer]: ";
                     getLine(q.qtype, "Question Type");
-                    cout<<"Enter new mark: ";
+                    cout<<"Enter New Mark [whole number 1-100, e.g. 10]: ";
                     getNum(q.qmark, "Mark", 1, 100);
-                    cout<<"Enter new question difficulty level: ";
+                    cout<<"Enter New Difficulty [Easy, Medium, or Hard]: ";
                     cin.ignore(1000,'\n');
                     getLine(q.qDiff, "Difficulty Level");
-                    cout<<"Enter new question unit: ";
+                    cout<<"Enter New Question Unit [whole number within subject units, e.g. 2]: ";
                     getNum(q.qunit, "Question Unit", 1, max_u);
                     if(q.sub_code > 0 && !sObj.chkSubUnit(q.sub_code, q.qunit)){
                         throw out_of_range("Unit exceeds units in Subject!");
                     }
-                    cout<<"Enter new outcome: ";
+                    cout<<"Enter New Course Outcome [e.g. CO1]: ";
                     cin.ignore(1000,'\n');
                     getLine(q.qOut, "Outcome");
-                    cout<<"Enter new cognitive level: ";
-                    getLine(q.cog_lvl, "Cognitive Level");
-                    cout<<"Enter new reference answer: ";
+                    cout<<"Enter New Reference Answer [text; spaces allowed]: ";
                     getLine(q.qRef, "Reference Answer");
 
                     logs.push_back("Edited " + q.qid);
                     saveTxt();
-                    saveBin("Question_bank.dat");
                     cout<<"\nQuestion edited successfully!";
                     return;
                 }
@@ -1255,7 +1055,7 @@ class qEdit : public Question_bank{
     //----------------Search question by Id---------------
     void Search() override {
         string id ;
-        cout<<"Enter question id to search: ";
+        cout<<"Enter Question ID to search [one word, e.g. Q101]: ";
         cin>>id;
         for(vector<Question>::const_iterator it = Qrec.begin(); it != Qrec.end(); ++it){
             if(it->qid == id){
@@ -1268,7 +1068,6 @@ class qEdit : public Question_bank{
                 cout<<"Question Difficulty: "<<it->qDiff<<endl;
                 cout<<"Question Unit: "<<it->qunit<<endl;
                 cout<<"Outcome: "<<it->qOut<<endl;
-                cout<<"Cognitive Level: "<<it->cog_lvl<<endl;
                 cout<<"Reference Answer: "<<it->qRef<<endl;
                 cout<<"Status: "<<(it->active ? "Active" : "Inactive")<<endl;
                 cout<<"Used Count: "<<it->used_cnt<<endl;
@@ -1281,7 +1080,7 @@ class qEdit : public Question_bank{
     //-----------------deactivate question-----------------
     void Deactivate(){
         string id;
-        cout<<"Enter question id to deactivate: ";
+        cout<<"Enter Question ID to deactivate [one word, e.g. Q101]: ";
         cin>>id;
         for(auto &q : Qrec){
             if(q.qid == id){
@@ -1292,7 +1091,6 @@ class qEdit : public Question_bank{
                 q.active = false;
                 logs.push_back("Deactivated " + q.qid);
                 saveTxt();
-                saveBin("Question_bank.dat");
                 cout<<"\nQuestion deactivated successfully!";
                 return;
             }
@@ -1300,27 +1098,6 @@ class qEdit : public Question_bank{
         cout<<"\nQuestion not found!";
     }
 
-    //-----------------reactivate question-----------------
-    void Reactivate(){
-        string id;
-        cout<<"Enter question id to reactivate: ";
-        cin>>id;
-        for(auto &q : Qrec){
-            if(q.qid == id){
-                if(q.active){
-                    cout<<"\nQuestion is already active!";
-                    return;
-                }
-                q.active = true;
-                logs.push_back("Reactivated " + q.qid);
-                saveTxt();
-                saveBin("Question_bank.dat");
-                cout<<"\nQuestion reactivated successfully!";
-                return;
-            }
-        }
-        cout<<"\nQuestion not found!";
-    }
 
     //-----------------filter questions using function pointers-----------------
     void Filter(){
@@ -1328,21 +1105,20 @@ class qEdit : public Question_bank{
             cout<<"\nQuestion bank is empty! No records to filter.\n";
             return;
         }
-        cout<<"\nFilter by:\n1. Difficulty\n2. Unit\n3. Subject Code\n4. Type\n5. Cognitive Level\n6. Status (Active/Inactive)\nChoice: ";
+        cout<<"\nFilter by:\n1. Difficulty\n2. Unit\n3. Subject Code\n4. Type\n5. Status (Active/Inactive)\nEnter Filter Choice [1-5]: ";
         int ch;
-        if(!take_int(ch) || ch < 1 || ch > 6){
+        if(!take_int(ch) || ch < 1 || ch > 5){
             cout<<"\nInvalid filter option!\n";
             return;
         }
         bool (*fp)(const Question&, const string&) = f_diff;
         string val;
         cin.ignore(1000,'\n');
-        if(ch == 1){ cout<<"Enter difficulty level to filter: "; fp = f_diff; }
-        else if(ch == 2){ cout<<"Enter unit number to filter: "; fp = f_unit; }
-        else if(ch == 3){ cout<<"Enter subject code to filter: "; fp = f_sub; }
-        else if(ch == 4){ cout<<"Enter question type to filter: "; fp = f_type; }
-        else if(ch == 5){ cout<<"Enter cognitive level to filter: "; fp = f_cog; }
-        else{ cout<<"Enter status (Active/Inactive): "; fp = f_stat; }
+        if(ch == 1){ cout<<"Enter Difficulty [Easy, Medium, or Hard]: "; fp = f_diff; }
+        else if(ch == 2){ cout<<"Enter Unit Number [whole number, e.g. 2]: "; fp = f_unit; }
+        else if(ch == 3){ cout<<"Enter Subject Code [whole number, e.g. 101]: "; fp = f_sub; }
+        else if(ch == 4){ cout<<"Enter Question Type [e.g. MCQ, Short Answer, Long Answer]: "; fp = f_type; }
+        else{ cout<<"Enter Status [Active or Inactive]: "; fp = f_stat; }
 
         getline(cin, val);
         val = clean_str(val);
@@ -1366,7 +1142,7 @@ class qEdit : public Question_bank{
             cout<<"\nNo questions to sort!\n";
             return;
         }
-        cout<<"\nSort by:\n1. ID\n2. Marks (High to Low)\n3. Unit\n4. Difficulty\nChoice: ";
+        cout<<"\nSort by:\n1. ID\n2. Marks (High to Low)\n3. Unit\n4. Difficulty\nEnter Sort Choice [1-4]: ";
         int ch;
         if(!take_int(ch) || ch < 1 || ch > 4){
             cout<<"\nInvalid sort choice!\n";
@@ -1400,14 +1176,13 @@ class qEdit : public Question_bank{
                 if(q.qid == id){
                     ok = true;
                     cout<<"\nReviewing: "<<q<<endl;
-                    cout<<"Approve (a), Deactivate (d), or Stop (s)? ";
+                    cout<<"Enter Review Action [a = approve, d = deactivate, s = stop]: ";
                     char op;
                     cin>>op;
                     if(op == 'd' || op == 'D'){
                         q.active = false;
                         logs.push_back("Rejected " + q.qid);
                         saveTxt();
-                        saveBin("Question_bank.dat");
                         cout<<"Deactivated.\n";
                     }else if(op == 's' || op == 'S'){
                         cout<<"Stopped queue review.\n";
@@ -1431,7 +1206,6 @@ class qEdit : public Question_bank{
             }
         }
         saveTxt();
-        saveBin("Question_bank.dat");
     }
 
     //-----------------generate coverage & usage report-----------------
@@ -1448,27 +1222,11 @@ class qEdit : public Question_bank{
         map<int, int> unitQuestions;
         map<int, int> unitMarks;
         map<string, int> outcomeCount;
-        map<string, int> diffCount;
-        map<string, int> cogCount;
-
-        // 2D array for unit vs difficulty
-        int mat[max_u][3] = {0};
-        // dynamic array + pointer arithmetic for unit marks
-        int *uMarksPtr = new int[max_u]();
 
         for(const auto &q : Qrec){
             unitQuestions[q.qunit]++;
             unitMarks[q.qunit] += q.qmark;
             outcomeCount[q.qOut]++;
-            diffCount[q.qDiff]++;
-            cogCount[q.cog_lvl]++;
-
-            if(q.qunit >= 1 && q.qunit <= max_u){
-                *(uMarksPtr + (q.qunit - 1)) += q.qmark;
-                for(int d=0;d<3;d++){
-                    if(q.qDiff == d_arr[d]) mat[q.qunit - 1][d]++;
-                }
-            }
         }
 
         auto topQ = max_element(Qrec.begin(), Qrec.end());
@@ -1488,29 +1246,9 @@ class qEdit : public Question_bank{
                 <<", Marks: "<<unitMarks[u.first]<<endl;
         }
 
-        cout<<"\n--- Unit x Difficulty Matrix ---\n";
-        cout<<"Unit\tEasy\tMedium\tHard\tMarks\n";
-        for(int u=0;u<max_u;u++){
-            int rSum = mat[u][0] + mat[u][1] + mat[u][2];
-            if(rSum > 0 || *(uMarksPtr + u) > 0){
-                cout<<(u+1)<<"\t"<<mat[u][0]<<"\t"<<mat[u][1]<<"\t"<<mat[u][2]<<"\t"<<*(uMarksPtr + u)<<endl;
-            }
-        }
-        delete[] uMarksPtr;
-
         cout<<"\n--- Outcome Coverage ---\n";
         for(const auto &o : outcomeCount){
             cout<<"Outcome ["<<o.first<<"] -> Questions: "<<o.second<<endl;
-        }
-
-        cout<<"\n--- Cognitive Level Distribution ---\n";
-        for(const auto &c : cogCount){
-            cout<<"Cognitive ["<<(c.first.empty() ? "None" : c.first)<<"] -> Questions: "<<c.second<<endl;
-        }
-
-        cout<<"\n--- Difficulty Distribution ---\n";
-        for(const auto &d : diffCount){
-            cout<<"Difficulty ["<<d.first<<"] -> Questions: "<<d.second<<endl;
         }
 
         cout<<"\n--- Question Usage ---\n";
@@ -1532,7 +1270,7 @@ class qEdit : public Question_bank{
 int qEdit::q_added_cnt = 0;
 
 
-//-----------------Friend Function: Exception Report-----------------
+//-----------------Friend Function: (Exception Report)=========================
 void excepReport(const qEdit &qb, const vector<gen_paper> &paps, const vector<exam_schedule> &schs){
     cout<<"\n================ EXCEPTION REPORT ================\n";
     int cnt = 0;
@@ -1598,14 +1336,14 @@ void excepReport(const qEdit &qb, const vector<gen_paper> &paps, const vector<ex
     cout<<"==================================================\n";
 }
 
-//-----------------Paper File Helpers-----------------
+
 void savePapTxt(const vector<gen_paper> &paps){
     ofstream qpFile;
     openOut(qpFile, "Generated_Papers.txt");
     for(const auto &p : paps){
         qpFile<<"PAPER|"<<p.p_ver<<"|"<<p.bp_id<<"|"<<p.sub_code<<"|"<<p.cur_m<<"|"<<p.tot_m<<"|"<<p.dur<<"|"<<p.status<<"|"<<p.q_arr.size()<<endl;
         for(const auto &q : p.q_arr){
-            qpFile<<"Q|"<<q.qid<<"|"<<q.qtext<<"|"<<q.qmark<<"|"<<q.qunit<<"|"<<q.qDiff<<"|"<<q.cog_lvl<<endl;
+            qpFile<<"Q|"<<q.qid<<"|"<<q.qtext<<"|"<<q.qmark<<"|"<<q.qunit<<"|"<<q.qDiff<<endl;
         }
     }
     qpFile.close();
@@ -1652,7 +1390,8 @@ void loadPapTxt(vector<gen_paper> &paps, const string &fn = "Generated_Papers.tx
                 getline(sq, m1, '|');
                 getline(sq, u1, '|');
                 getline(sq, q.qDiff, '|');
-                getline(sq, q.cog_lvl);
+                string oldCogLevel;
+                getline(sq, oldCogLevel);
                 q.qmark = stoi(m1);
                 q.qunit = stoi(u1);
                 p.q_arr.push_back(q);
@@ -1663,66 +1402,7 @@ void loadPapTxt(vector<gen_paper> &paps, const string &fn = "Generated_Papers.tx
     qpFile.close();
 }
 
-void savePapBin(const vector<gen_paper> &paps, const string &fn = "Generated_Papers.dat"){
-    ofstream out(fn, ios::binary);
-    if(!out.is_open()) throw runtime_error("Cant open binary file: " + fn);
-    size_t n = paps.size();
-    out.write(reinterpret_cast<const char*>(&n), sizeof(n));
-    for(const auto &p : paps){
-        wr_str(out, p.p_ver);
-        wr_str(out, p.bp_id);
-        out.write(reinterpret_cast<const char*>(&p.sub_code), sizeof(p.sub_code));
-        out.write(reinterpret_cast<const char*>(&p.tot_m), sizeof(p.tot_m));
-        out.write(reinterpret_cast<const char*>(&p.cur_m), sizeof(p.cur_m));
-        out.write(reinterpret_cast<const char*>(&p.dur), sizeof(p.dur));
-        wr_str(out, p.status);
-        size_t qn = p.q_arr.size();
-        out.write(reinterpret_cast<const char*>(&qn), sizeof(qn));
-        for(const auto &q : p.q_arr){
-            wr_str(out, q.qid);
-            wr_str(out, q.qtext);
-            out.write(reinterpret_cast<const char*>(&q.qmark), sizeof(q.qmark));
-            out.write(reinterpret_cast<const char*>(&q.qunit), sizeof(q.qunit));
-            wr_str(out, q.qDiff);
-            wr_str(out, q.cog_lvl);
-        }
-    }
-    out.close();
-}
 
-void loadPapBin(vector<gen_paper> &paps, const string &fn = "Generated_Papers.dat"){
-    ifstream in(fn, ios::binary);
-    if(!in.is_open()) throw runtime_error("Cant open binary file: " + fn);
-    size_t n = 0;
-    in.read(reinterpret_cast<char*>(&n), sizeof(n));
-    if(!in) throw runtime_error("Binary paper count read error!");
-    vector<gen_paper> tmp;
-    for(size_t i=0;i<n;i++){
-        gen_paper p;
-        p.p_ver = rd_str(in);
-        p.bp_id = rd_str(in);
-        in.read(reinterpret_cast<char*>(&p.sub_code), sizeof(p.sub_code));
-        in.read(reinterpret_cast<char*>(&p.tot_m), sizeof(p.tot_m));
-        in.read(reinterpret_cast<char*>(&p.cur_m), sizeof(p.cur_m));
-        in.read(reinterpret_cast<char*>(&p.dur), sizeof(p.dur));
-        p.status = rd_str(in);
-        size_t qn = 0;
-        in.read(reinterpret_cast<char*>(&qn), sizeof(qn));
-        for(size_t j=0;j<qn;j++){
-            Question q;
-            q.qid = rd_str(in);
-            q.qtext = rd_str(in);
-            in.read(reinterpret_cast<char*>(&q.qmark), sizeof(q.qmark));
-            in.read(reinterpret_cast<char*>(&q.qunit), sizeof(q.qunit));
-            q.qDiff = rd_str(in);
-            q.cog_lvl = rd_str(in);
-            p.q_arr.push_back(q);
-        }
-        tmp.push_back(p);
-    }
-    in.close();
-    paps = tmp;
-}
 
 void checkPapers(vector<gen_paper> &paps){
     if(paps.empty()){
@@ -1734,7 +1414,7 @@ void checkPapers(vector<gen_paper> &paps){
         cout<<(i+1)<<". ["<<paps[i].p_ver<<"] BP:"<<paps[i].bp_id<<" | Sub:"<<paps[i].sub_code
             <<" | Marks: "<<paps[i].cur_m<<"/"<<paps[i].tot_m<<" | Status: "<<paps[i].status<<endl;
     }
-    cout<<"Enter paper number to view/finalize (0 to back): ";
+    cout<<"Enter Paper Number [listed number, or 0 to go back, e.g. 1]: ";
     int ch;
     if(!take_int(ch) || ch == 0) return;
     if(ch < 1 || ch > (int)paps.size()){
@@ -1747,7 +1427,7 @@ void checkPapers(vector<gen_paper> &paps){
         cout<<(i+1)<<". ["<<p.q_arr[i].qid<<"] "<<p.q_arr[i].qtext<<" ("<<p.q_arr[i].qmark<<"m, Unit "<<p.q_arr[i].qunit<<")\n";
     }
     if(p.status == "Draft"){
-        cout<<"Finalize this Draft paper? (y/n): ";
+        cout<<"Finalize Draft Paper? [y = yes, n = no]: ";
         char flg;
         cin>>flg;
         if(flg == 'y' || flg == 'Y'){
@@ -1757,7 +1437,6 @@ void checkPapers(vector<gen_paper> &paps){
             }
             p.status = "Finalized";
             savePapTxt(paps);
-            savePapBin(paps);
             cout<<"\nPaper "<<p.p_ver<<" Finalized!\n";
         }
     }else{
@@ -1785,7 +1464,7 @@ void generateQuestionPaper(qEdit &qbank, const vector<qblueprint> &bpList, vecto
     }
 
     int bpChoice;
-    cout<<"Select Blueprint number: ";
+    cout<<"Select Blueprint Number [enter listed number, e.g. 1]: ";
     if(!take_int(bpChoice) || bpChoice < 1 || bpChoice > (int)bpList.size()){
         cout<<"\nInvalid blueprint selection!\n";
         return;
@@ -1864,18 +1543,18 @@ void generateQuestionPaper(qEdit &qbank, const vector<qblueprint> &bpList, vecto
         }
         cout<<"==================================================================\n";
 
-        cout<<"Replace question (y), Undo replace (u), or Continue (n)? ";
+        cout<<"Enter Action [y = replace, u = undo, n = continue]: ";
         cin>>revChoice;
 
         if(revChoice == 'y' || revChoice == 'Y'){
             int qNum;
-            cout<<"Enter question number to replace (1 to "<<selectedQuestions.size()<<"): ";
+            cout<<"Enter Question Number to Replace [1-"<<selectedQuestions.size()<<", e.g. 1]: ";
             if(!take_int(qNum) || qNum < 1 || qNum > (int)selectedQuestions.size()){
                 cout<<"\nInvalid question number!\n";
                 continue;
             }
             string newId;
-            cout<<"Enter replacement Question ID from Question Bank: ";
+            cout<<"Enter Replacement Question ID [existing active ID, e.g. Q105]: ";
             cin>>newId;
 
             if(usedIds.find(newId) != usedIds.end()){
@@ -1921,7 +1600,7 @@ void generateQuestionPaper(qEdit &qbank, const vector<qblueprint> &bpList, vecto
 
     try{
         string paperVersion;      //save paper
-        cout<<"Enter Paper Reference / Version Name to save (e.g., QP_V1): ";
+        cout<<"Enter Paper Reference / Version [one word, e.g. QP_V1]: ";
         getWord(paperVersion, "Paper Version");
         if(getIdx(paps, paperVersion, pap_key) != -1){
             throw invalid_argument("Duplicate Paper Version! Choose another name.");
@@ -1929,7 +1608,7 @@ void generateQuestionPaper(qEdit &qbank, const vector<qblueprint> &bpList, vecto
 
         string st = "Draft";
         if(currentMarks == selectedBP.tot_mark){
-            cout<<"Finalize paper now? (y/n): ";
+            cout<<"Finalize Paper Now? [y = yes, n = no]: ";
             char f;
             cin>>f;
             if(f == 'y' || f == 'Y') st = "Finalized";
@@ -1949,16 +1628,15 @@ void generateQuestionPaper(qEdit &qbank, const vector<qblueprint> &bpList, vecto
 
         paps.push_back(gp);
         savePapTxt(paps);
-        savePapBin(paps);
         qbank.addUsage(selectedQuestions);
 
-        cout<<"\nQuestion Paper ("<<paperVersion<<" - "<<st<<") saved to Generated_Papers.txt and Generated_Papers.dat!\n";
+        cout<<"\nQuestion Paper ("<<paperVersion<<" - "<<st<<") saved to Generated_Papers.txt!\n";
     }catch(const exception &e){
         cout<<"\nError: "<<e.what()<<endl;
     }
 }
 
-//-----------------Save and Load All Helpers-----------------
+
 void saveAll(const Subject &subj, const Blueprint &bp, const qEdit &qbank, const ExamSchedule &sched, const vector<gen_paper> &paps){
     try{
         subj.saveTxt();
@@ -1966,15 +1644,7 @@ void saveAll(const Subject &subj, const Blueprint &bp, const qEdit &qbank, const
         qbank.saveTxt();
         sched.saveTxt();
         savePapTxt(paps);
-
-        // base pointers for binary save
-        const MgmtBase* mods[4] = {&subj, &bp, &qbank, &sched};
-        const string bnames[4] = {"Subject.dat", "Blueprint.dat", "Question_bank.dat", "ExamSchedule.dat"};
-        for(int i=0;i<4;i++){
-            mods[i]->saveBin(bnames[i]);
-        }
-        savePapBin(paps);
-        cout<<"\nAll data saved to Text and Binary files!\n";
+        cout<<"\nAll data saved to Text files!\n";
     }catch(const exception &e){
         cout<<"\nSave Error: "<<e.what()<<endl;
     }
@@ -1989,38 +1659,13 @@ void loadStart(Subject &subj, Blueprint &bp, qEdit &qbank, ExamSchedule &sched, 
 }
 
 void loadMenu(Subject &subj, Blueprint &bp, qEdit &qbank, ExamSchedule &sched, vector<gen_paper> &paps){
-    cout<<"\nLoad From:\n1. Text Files (.txt)\n2. Binary Files (.dat)\n3. Custom Question File\nChoice: ";
-    int op;
-    if(!take_int(op)){
-        cout<<"\nInvalid choice!\n";
-        return;
-    }
     try{
-        if(op == 1){
-            subj.loadTxt();
-            bp.loadTxt();
-            qbank.loadTxt();
-            sched.loadTxt();
-            loadPapTxt(paps);
-            cout<<"\nData loaded from Text files!\n";
-        }else if(op == 2){
-            MgmtBase* mods[4] = {&subj, &bp, &qbank, &sched};
-            const string bnames[4] = {"Subject.dat", "Blueprint.dat", "Question_bank.dat", "ExamSchedule.dat"};
-            for(int i=0;i<4;i++){
-                mods[i]->loadBin(bnames[i]);
-            }
-            loadPapBin(paps);
-            cout<<"\nData loaded from Binary (.dat) files!\n";
-        }else if(op == 3){
-            string fn;
-            cout<<"Enter Question filename: ";
-            cin.ignore(1000,'\n');
-            getLine(fn, "Filename");
-            qbank.loadTxt(fn);
-            cout<<"\nLoaded from "<<fn<<"!\n";
-        }else{
-            cout<<"\nInvalid option!\n";
-        }
+        subj.loadTxt();
+        bp.loadTxt();
+        qbank.loadTxt();
+        sched.loadTxt();
+        loadPapTxt(paps);
+        cout<<"\nData loaded from Text files!\n";
     }catch(const exception &e){
         cout<<"\nLoad Failed Safely: "<<e.what()<<endl;
     }
@@ -2053,17 +1698,16 @@ int main(){
         cout<<"11. Question Bank & Coverage Report\n";
         cout<<"12. Exam Timetable Report\n";
         cout<<"13. Generate Question Paper\n";
-        cout<<"14. View / Search Subjects\n";
-        cout<<"15. Reactivate Question\n";
-        cout<<"16. Sort Questions\n";
-        cout<<"17. Process Question Review Queue\n";
-        cout<<"18. View / Finalize Generated Papers\n";
-        cout<<"19. Update / Cancel Exam Schedule\n";
-        cout<<"20. Exception Report\n";
-        cout<<"21. Save All Data (Text & Binary)\n";
-        cout<<"22. Load Data (Text / Binary)\n";
+        cout<<"14. View Subjects\n";
+        cout<<"15. Sort Questions\n";
+        cout<<"16. Process Question Review Queue\n";
+        cout<<"17. View / Finalize Generated Papers\n";
+        cout<<"18. Update / Cancel Exam Schedule\n";
+        cout<<"19. Exception Report\n";
+        cout<<"20. Save All Data (Text Files)\n";
+        cout<<"21. Load Data (Text Files)\n";
         cout<<"0. Exit\n";
-        cout<<"Enter your choice: ";
+        cout<<"Enter Menu Choice [0-21; enter the number of the operation, e.g. 1]: ";
         if(!(cin >> choice)){
             if(cin.eof()) break;
             cin.clear();
@@ -2087,24 +1731,14 @@ int main(){
             case 11: qbank.Report(); break;
             case 12: sched.timetableReport(); break;
             case 13: generateQuestionPaper(qbank, bp.getBlueprints(), paps); break;
-            case 14: {
-                cout<<"1. Display All Subjects\n2. Search Subject\nChoice: ";
-                int sc;
-                if(take_int(sc) && sc == 2){
-                    try{ subj.findSub(); }catch(const exception &e){ cout<<"\nError: "<<e.what()<<endl; }
-                }else{
-                    subj.showInfo();
-                }
-                break;
-            }
-            case 15: qbank.Reactivate(); break;
-            case 16: qbank.SortQ(); break;
-            case 17: qbank.doRevQueue(); break;
-            case 18: checkPapers(paps); break;
-            case 19: sched.changeSchedStatus(); break;
-            case 20: excepReport(qbank, paps, sched.getScheds()); break;
-            case 21: saveAll(subj, bp, qbank, sched, paps); break;
-            case 22: loadMenu(subj, bp, qbank, sched, paps); break;
+            case 14: subj.showInfo(); break;
+            case 15: qbank.SortQ(); break;
+            case 16: qbank.doRevQueue(); break;
+            case 17: checkPapers(paps); break;
+            case 18: sched.changeSchedStatus(); break;
+            case 19: excepReport(qbank, paps, sched.getScheds()); break;
+            case 20: saveAll(subj, bp, qbank, sched, paps); break;
+            case 21: loadMenu(subj, bp, qbank, sched, paps); break;
             case 0: cout<<"Exiting...\n"; break;
             default: cout<<"Invalid choice! Please try again.\n"; break;
         }

@@ -1,0 +1,4 @@
+BP|BP01|101|100|180|Unit 1, Unit 2, Unit 3|Medium|3
+SEC|1|Part A|20|5
+SEC|2|Part B|30|15
+SEC|3|Part C|50|5

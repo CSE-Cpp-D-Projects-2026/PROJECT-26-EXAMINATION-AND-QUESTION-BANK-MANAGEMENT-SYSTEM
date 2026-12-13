@@ -1,0 +1,1 @@
+Q1|101|Explain Inheritance|Short Answer|4|Medium|2|CO1|Reference Answer text|1|0
